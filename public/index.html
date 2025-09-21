@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+
+<html lang="en">
+
+<head>
+
+  <meta charset="UTF-8" />
+
+  <title>Ollama Chat</title>
+
+  <style>
+
+    body {
+
+      font-family: system-ui, sans-serif;
+
+      background: #f2f2f7;
+
+      padding: 2rem;
+
+      color: #333;
+
+      max-width: 800px;
+
+      margin: auto;
+
+      display: flex;
+
+      flex-direction: column;
+
+    }
+
+
+
+    h1 {
+
+      text-align: center;
+
+      margin-bottom: 2rem;
+
+    }
+
+
+
+    #chat {
+
+      flex-grow: 1;
+
+      margin-bottom: 2rem;
+
+      background: white;
+
+      border: 1px solid #ddd;
+
+      border-radius: 8px;
+
+      padding: 1rem;
+
+      overflow-y: auto;
+
+      max-height: 70vh;
+
+    }
+
+
+
+    .message {
+
+      margin-bottom: 1.5rem;
+
+    }
+
+
+
+    .user {
+
+      font-weight: bold;
+
+      color: #1a1a1a;
+
+    }
+
+
+
+    .assistant {
+
+      color: #2a2a2a;
+
+      white-space: pre-wrap;
+
+    }
+
+    .system {
+
+      color: #2a2a2a;
+
+      white-space: pre-wrap;
+
+    }
+
+    .label {
+
+      font-size: 0.9rem;
+
+      font-weight: bold;
+
+      color: #888;
+
+      margin-bottom: 0.25rem;
+
+    }
+
+
+
+    .bubble {
+
+      background: #f0f0f0;
+
+      border-radius: 6px;
+
+      padding: 0.5rem 1rem;
+
+    }
+
+
+
+    .input-area {
+
+      margin-top: auto;
+
+    }
+
+
+
+    textarea {
+
+      width: 100%;
+
+      height: 100px;
+
+      padding: 1rem;
+
+      font-size: 1rem;
+
+      border: 1px solid #ccc;
+
+      border-radius: 8px;
+
+      resize: vertical;
+
+      margin-bottom: 0.5rem;
+
+    }
+
+
+
+    .button-row {
+
+      display: flex;
+
+      gap: 1rem;
+
+    }
+
+
+
+    button {
+
+      flex: 1;
+
+      padding: 0.6rem 1.2rem;
+
+      font-size: 1rem;
+
+      color: white;
+
+      background: #007aff;
+
+      border: none;
+
+      border-radius: 6px;
+
+      cursor: pointer;
+
+      transition: background 0.2s ease;
+
+    }
+
+
+
+    button:hover {
+
+      background: #0051c7;
+
+    }
+
+
+
+    #thinking {
+
+      font-style: italic;
+
+      color: #666;
+
+      margin-bottom: 1rem;
+
+    }
+
+  </style>
+
+</head>
+
+<body>
+
+  <h1>Chat with Ollama</h1>
+
+
+
+  <div id="chat"></div>
+
+  <div id="thinking" style="display: none;">🤔 Thinking...</div>
+
+
+
+  <div class="input-area">
+
+    <textarea id="prompt" placeholder="Type your message..."></textarea>
+
+
+
+    <div class="button-row">
+
+      <button onclick="sendPrompt()">Send</button>
+
+      <button onclick="newChat()">New Chat</button>
+
+    </div>
+
+  </div>
+
+
+
+  <script>
+
+    let messages = [];
+
+    function populateMessages(){
+      return;
+     // NOTE: Completion messages.
+      //messages.push({ role: 'user', content: `Input complete.` });
+      //messages.push({ role: 'assistant', content: `I am ready to proceed.`});
+    }
+
+    // Update your renderChat function to include copy buttons
+    function renderChat() {
+      const chatBox = document.getElementById('chat');
+      chatBox.innerHTML = '';
+
+      messages.forEach(msg => {
+        const container = document.createElement('div');
+        container.classList.add('message');
+
+        const label = document.createElement('div');
+        label.classList.add('label');
+
+        switch(msg.role){
+          case 'user': label.textContent = 'You:'; break;
+          case 'assistant': label.textContent = 'Assistant'; break;
+          case 'system': label.textContent = 'System'; break;
+        }
+
+        const bubble = document.createElement('div');
+        bubble.classList.add('bubble');
+        bubble.classList.add(msg.role);
+
+        // Remove <think> tags and contents
+        let content = msg.content;
+        if (msg.role === 'assistant') {
+          content = content.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+        }
+
+        // Convert ### to H3 headers, ** to strong
+        content = content.replace(/^### (.*$)/gm, '<h3>$1</h3>');
+        content = content.replace(/^## (.*$)/gm, '<h2>$1</h2>');
+        content = content.replace(/^# (.*$)/gm, '<h1>$1</h1>');
+        content = content.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
+        
+        // Convert line breaks to <br> tags
+        content = content.replace(/\n/g, '<br>');
+
+        bubble.innerHTML = content;
+
+        container.appendChild(label);
+        container.appendChild(bubble);
+
+        // Add copy button for assistant messages
+        if (msg.role === 'assistant') {
+          const copyBtn = document.createElement('button');
+          copyBtn.textContent = 'Copy';
+          copyBtn.style.cssText = `
+            margin-top: 0.5rem;
+            padding: 0.25rem 0.5rem;
+            font-size: 0.8rem;
+            background: #28a745;
+            border: none;
+            border-radius: 4px;
+            color: white;
+            cursor: pointer;
+          `;
+          copyBtn.onclick = (e) => copyFormattedText(bubble);
+          container.appendChild(copyBtn);
+        }
+
+        chatBox.appendChild(container);
+      });
+
+      // Scroll to bottom
+      chatBox.scrollTop = chatBox.scrollHeight;
+    }
+
+    function SystemMessageJSON()
+    {
+      return "Extract entities from the text and return them using the specified JSON format.";
+    }
+
+    async function sendPrompt() {
+      const input = document.getElementById('prompt');
+      const prompt = input.value.trim();
+      if (!prompt) return;
+
+      // Add user message
+      messages.push({ role: 'user', content: prompt });
+      renderChat();
+      input.value = '';
+
+
+
+      // Show thinking...
+      const thinking = document.getElementById('thinking');
+      thinking.style.display = 'block';
+
+      try {
+        // NOTE: Using backticks allows use of quotes in the string without the need
+        //       to escape the embedded quote.
+
+        let sysmsg = `You are a helpful assistant who gives concise answers.`;
+        //sysmsg = SystemMessageJSON();
+
+        const res = await fetch('/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            //model: 'deepseek-r1:8b',
+            //model: 'deepseek-r1:14b',
+            model: 'deepseek-r1:32b',
+            system: sysmsg,
+            messages: messages,  // Ensure `messages` is an array of { role, content }
+            stream: true,        // Enable streaming responses
+            options: {
+              temperature: 0.2, 
+              // Range: 0.0 (deterministic) to 2.0+ (very random).
+				      // Low (0.1–0.5): More focused, coherent, and predictable. Good for factual or structured output.
+				      // High (0.7–1.5+): More random, surprising, and creative. Risk of incoherence or off-topic responses.
+
+	            //top_p: 0.5,	
+              // Range: 0.0 (greedy) to 1.0 (fully random).
+				      // Low (0.3–0.7): Focuses on high-probability tokens, making output more coherent but less surprising.
+				      // High (0.8–0.95): Allows more diversity, including lower-probability tokens, for creative twists.
+
+	            //top_k: 10,	
+              // Range: 1 (greedy) to 100+ (very diverse).
+				      // Low (10–30): More focused, but may feel repetitive.
+				      // High (50–100+): More varied, but risk of incoherence.
+
+              repeat_penalty: 1.2,  
+              // Penalizes repetition. Range: 1.0 (no penalty) to 2.0+ (strong penalty)
+
+              num_ctx: 4096,        
+              // Context length.  4096, 8192, 16384 are good lengths.  RAM dependant.
+
+              stop: [
+                "<｜begin▁of▁sentence｜>",
+                "<｜end▁of▁sentence｜>",
+                "<｜User｜>",
+                "<｜Assistant｜>"
+              ]
+            }
+          })
+        });
+
+        if (!res.body) throw new Error('No response body.');
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder('utf-8');
+
+        let buffer = '';
+        let assistantText = '';
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          }
+
+          // REVIEW: for debugging
+          // alert(buffer);
+          // Process the full buffer now
+          const lines = buffer.split('\n');
+
+          for (const line of lines) {
+            const trimmed = line.trim();
+
+            if (trimmed === '') continue;
+            try {
+              const json = JSON.parse(trimmed);
+              if (json.message && json.message.content) {
+                assistantText += json.message.content;
+              }
+            } catch (err) {
+              console.error('Error parsing JSON:', err, 'Line:', trimmed);
+            }
+          }
+          // Use for stream:true
+          messages.push({ role: 'assistant', content: assistantText }); 
+          renderChat();
+      } catch (err) {
+        console.error(err);
+        messages.push({ role: 'assistant', content: '⚠️ Error talking to Ollama.' });
+        renderChat();
+      } finally {
+        thinking.style.display = 'none';
+      }
+    }
+
+  function newChat() {
+  messages = [];
+
+  populateMessages();
+  document.getElementById('chat').innerHTML = '';
+  document.getElementById('prompt').value = '';
+  document.getElementById('thinking').style.display = 'none';
+
+  renderChat();
+
+}
+
+// Add this function to your script section
+function copyFormattedText(element) {
+  // Get the HTML content
+  const htmlContent = element.innerHTML;
+  
+  // Convert HTML to rich text format that LibreOffice can understand
+  const richText = htmlContent
+    .replace(/<h1>/g, '')
+    .replace(/<\/h1>/g, '\n')
+    .replace(/<h2>/g, '')
+    .replace(/<\/h2>/g, '\n')
+    .replace(/<h3>/g, '')
+    .replace(/<\/h3>/g, '\n')
+    .replace(/<strong>/g, '**')
+    .replace(/<\/strong>/g, '**')
+    .replace(/<br>/g, '\n')
+    .replace(/<br\/>/g, '\n')
+    .replace(/<p>/g, '')
+    .replace(/<\/p>/g, '\n\n');
+
+  // Create a temporary element to hold both HTML and plain text
+  const tempDiv = document.createElement('div');
+  tempDiv.style.position = 'absolute';
+  tempDiv.style.left = '-9999px';
+  tempDiv.innerHTML = htmlContent;
+  document.body.appendChild(tempDiv);
+
+  // Create a range and select the content
+  const range = document.createRange();
+  range.selectNodeContents(tempDiv);
+  const selection = window.getSelection();
+  selection.removeAllRanges();
+  selection.addRange(range);
+
+  try {
+    // Modern approach using Clipboard API (preserves some formatting)
+    if (navigator.clipboard && navigator.clipboard.write) {
+      const clipboardItem = new ClipboardItem({
+        'text/html': new Blob([htmlContent], { type: 'text/html' }),
+        'text/plain': new Blob([richText], { type: 'text/plain' })
+      });
+      navigator.clipboard.write([clipboardItem]);
+    } else {
+      // Fallback to execCommand
+      document.execCommand('copy');
+    }
+    
+    // Visual feedback
+    const originalText = event.target.textContent;
+    event.target.textContent = 'Copied!';
+    setTimeout(() => {
+      event.target.textContent = originalText;
+    }, 1000);
+    
+  } catch (err) {
+    console.error('Copy failed:', err);
+    // Fallback: copy plain text with markdown-style formatting
+    navigator.chippboard.writeText(richText);
+  }
+
+  // Clean up
+  document.body.removeChild(tempDiv);
+  selection.removeAllRanges();
+}
+
+populateMessages();
+renderChat();
+
+  </script>
+</body>
+</html>
